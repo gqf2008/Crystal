@@ -142,12 +142,14 @@ pub(crate) fn spawn_player_with(
                 },
             ));
         }
-        // ghost 残影层（遮挡时显示，镜像对应图层）
-        for lib in [
-            ArrayLibType::CArmours,
-            ArrayLibType::CHair,
-            ArrayLibType::CWeapons,
-        ] {
+        // 残影重绘层：对齐原版 `GameScene.DrawObjects()` 末尾的无条件重绘
+        // （`Client/MirScenes/GameScene.cs:10943-10976` 只画 DrawBody/DrawHead/DrawWings，
+        // 坐骑那行被注释、武器不重画），故只镜像护甲/发型/翅膀三层。
+        let mut ghost_libs = vec![ArrayLibType::CArmours, ArrayLibType::CHair];
+        if wing_effect > 0 && wing_effect < 100 {
+            ghost_libs.push(ArrayLibType::CHumEffect);
+        }
+        for lib in ghost_libs {
             p.spawn((
                 Sprite::default(),
                 Transform::from_xyz(0.0, 0.0, 0.5),
@@ -286,37 +288,22 @@ pub(crate) fn attach_mount_layer(commands: &mut Commands, root: Entity, mount_ty
                 alpha: 1.0,
             },
         ));
-        // ghost 残影层（遮挡时显示，镜像坐骑层）——与 attach_player_layers 的身体
-        // ghost 同构；缺它时骑乘走过建筑/树背后，身体有残影而坐骑直接消失
-        p.spawn((
-            Sprite::default(),
-            Transform::from_xyz(0.0, 0.0, 0.5),
-            Visibility::Hidden,
-            GhostLayer {
-                lib: ArrayLibType::Mounts,
-            },
-        ));
+        // 注意：坐骑**不生成** ghost 残影层——原版 `GameScene.DrawObjects()` 末尾的
+        // 无条件重绘里 `//MapObject.User.DrawMount();` 被注释掉（GameScene.cs:10947）。
     });
 }
 
-/// 移除 root 的坐骑层与坐骑 ghost 残影层（下马路径）。
-/// ghost 无 SpriteLayer，须按 GhostLayer.lib 单独匹配。
+/// 移除 root 的坐骑层（下马路径）。
 pub(crate) fn detach_mount_layers(
     commands: &mut Commands,
     children: &Query<&Children>,
     layers: &Query<&mut SpriteLayer>,
-    ghost_layers: &Query<&GhostLayer>,
     root: Entity,
 ) {
     if let Ok(children_of) = children.get(root) {
         for c in children_of.iter() {
             if let Ok(l) = layers.get(c) {
                 if l.is_mount {
-                    commands.entity(c).despawn();
-                }
-            }
-            if let Ok(g) = ghost_layers.get(c) {
-                if g.lib == ArrayLibType::Mounts {
                     commands.entity(c).despawn();
                 }
             }
@@ -410,11 +397,14 @@ pub(crate) fn attach_player_layers(
                 },
             ));
         }
-        for lib in [
-            ArrayLibType::CArmours,
-            ArrayLibType::CHair,
-            ArrayLibType::CWeapons,
-        ] {
+        // 残影重绘层：对齐原版 `GameScene.DrawObjects()` 末尾的无条件重绘
+        // （`Client/MirScenes/GameScene.cs:10943-10976` 只画 DrawBody/DrawHead/DrawWings，
+        // 坐骑那行被注释、武器不重画），故只镜像护甲/发型/翅膀三层。
+        let mut ghost_libs = vec![ArrayLibType::CArmours, ArrayLibType::CHair];
+        if wing_effect > 0 && wing_effect < 100 {
+            ghost_libs.push(ArrayLibType::CHumEffect);
+        }
+        for lib in ghost_libs {
             p.spawn((
                 Sprite::default(),
                 Transform::from_xyz(0.0, 0.0, 0.5),
@@ -529,10 +519,10 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
     use bevy::ecs::world::CommandQueue;
 
-    /// 坐骑层必须带 ghost 残影层（遮挡半透明）——缺它时骑乘走过建筑/树背后，
-    /// 身体有残影而坐骑直接消失（2026-09-18 用户实机报告）
+    /// 坐骑层**不带** ghost：原版 `GameScene.DrawObjects()` 末尾的无条件重绘里
+    /// `//MapObject.User.DrawMount();` 被注释掉，残影只重画身体/头/翅膀。
     #[test]
-    fn attach_mount_layer_spawns_layer_and_ghost() {
+    fn attach_mount_layer_spawns_layer_without_ghost() {
         let mut world = World::new();
         let root = world.spawn_empty().id();
         let mut queue = CommandQueue::default();
@@ -543,28 +533,23 @@ mod tests {
         queue.apply(&mut world);
         let children = world.get::<Children>(root).expect("root 应有子实体");
         let mut has_mount_layer = false;
-        let mut has_mount_ghost = false;
         for c in children.iter() {
             if let Some(l) = world.get::<SpriteLayer>(c) {
                 if l.is_mount && l.lib == ArrayLibType::Mounts && l.slot == 3 {
                     has_mount_layer = true;
                 }
             }
-            if let Some(g) = world.get::<GhostLayer>(c) {
-                if g.lib == ArrayLibType::Mounts {
-                    has_mount_ghost = true;
-                    // ghost 初始 Hidden（遮挡时才由 update_local_ghost 翻 Visible）
-                    assert_eq!(world.get::<Visibility>(c), Some(&Visibility::Hidden));
-                }
-            }
+            assert!(
+                world.get::<GhostLayer>(c).is_none(),
+                "坐骑层不应再有 ghost 残影层（原版重绘不含坐骑）"
+            );
         }
         assert!(has_mount_layer, "应有坐骑 SpriteLayer");
-        assert!(has_mount_ghost, "应有坐骑 GhostLayer（遮挡残影）");
     }
 
-    /// 下马必须连坐骑 ghost 一起移除，身体层保留——否则下马后残留 ghost 实体
+    /// 下马必须移除坐骑层，身体层保留
     #[test]
-    fn detach_mount_layers_removes_layer_and_ghost_keeps_body() {
+    fn detach_mount_layers_removes_mount_keeps_body() {
         let mut world = World::new();
         let root = world.spawn_empty().id();
         let mut queue = CommandQueue::default();
@@ -592,9 +577,8 @@ mod tests {
             .run_system_once(
                 move |mut commands: Commands,
                       children: Query<&Children>,
-                      layers: Query<&mut SpriteLayer>,
-                      ghost_layers: Query<&GhostLayer>| {
-                    detach_mount_layers(&mut commands, &children, &layers, &ghost_layers, root);
+                      layers: Query<&mut SpriteLayer>| {
+                    detach_mount_layers(&mut commands, &children, &layers, root);
                 },
             )
             .expect("detach 应运行");
@@ -612,6 +596,54 @@ mod tests {
             remaining,
             vec!["layer:CArmours:mount=false".to_string()],
             "下马后应只剩身体层，实际: {remaining:?}"
+        );
+    }
+
+    /// 残影层集合对齐原版无条件重绘：护甲/发型/翅膀（有翅膀时），不含武器/坐骑。
+    #[test]
+    fn attach_player_layers_ghost_set_matches_original_redraw() {
+        let mut world = World::new();
+        let mut queue = CommandQueue::default();
+        let root = world.spawn_empty().id();
+        {
+            let mut commands = Commands::new(&mut queue, &world);
+            attach_player_layers(&mut commands, root, MirClass::Warrior, 1, 0, 1, 0, 1);
+        }
+        queue.apply(&mut world);
+        let children = world.get::<Children>(root).expect("root 应有子实体");
+        let mut ghost_libs: Vec<ArrayLibType> = children
+            .iter()
+            .filter_map(|c| world.get::<GhostLayer>(c).map(|g| g.lib))
+            .collect();
+        ghost_libs.sort_by_key(|l| format!("{l:?}"));
+        let mut expected = vec![
+            ArrayLibType::CArmours,
+            ArrayLibType::CHair,
+            ArrayLibType::CHumEffect,
+        ];
+        expected.sort_by_key(|l| format!("{l:?}"));
+        assert_eq!(ghost_libs, expected, "残影层应只含护甲/发型/翅膀");
+        assert!(
+            !ghost_libs.contains(&ArrayLibType::CWeapons),
+            "武器不参与原版重绘"
+        );
+
+        // 未装备翅膀时不应生成 CHumEffect 残影
+        let root2 = world.spawn_empty().id();
+        {
+            let mut commands = Commands::new(&mut queue, &world);
+            attach_player_layers(&mut commands, root2, MirClass::Warrior, 1, 0, 1, 0, 0);
+        }
+        queue.apply(&mut world);
+        let no_wing_ghosts: Vec<ArrayLibType> = world
+            .get::<Children>(root2)
+            .expect("root2 应有子实体")
+            .iter()
+            .filter_map(|c| world.get::<GhostLayer>(c).map(|g| g.lib))
+            .collect();
+        assert!(
+            !no_wing_ghosts.contains(&ArrayLibType::CHumEffect),
+            "无翅膀时不应有 CHumEffect 残影，实际: {no_wing_ghosts:?}"
         );
     }
 }

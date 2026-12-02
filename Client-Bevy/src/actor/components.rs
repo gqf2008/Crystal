@@ -43,7 +43,7 @@ pub struct NpcAppearance {
     pub npc_index: u16,
 }
 
-/// 本地玩家标记（用于遮挡 ghost 效果）
+/// 本地玩家标记（用于本地玩家残影重绘）
 #[derive(Component)]
 pub struct LocalPlayer;
 

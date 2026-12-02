@@ -352,9 +352,10 @@ enum ControlCommand {
     SpellFxProbe {
         reply: Sender<String>,
     },
-    /// 只读坐骑/身体图层探针（2026-09-25，#2961 项①）：
-    /// 返回本地玩家每个子图层的 `{lib, is_mount, is_ghost, alpha, visible}` + `occluded`。
-    /// 世界渲染不在 UI 节点里，所以遮挡半透明此前只能看截图；本探针把它变成可断言状态。
+    /// 只读角色图层探针（2026-09-25，#2961 项①；2026-12-02 随残影语义更新）：
+    /// 返回本地玩家每个子图层的 `{lib, is_mount, is_ghost, alpha, visible}`。
+    /// 原版是 `GameScene.DrawObjects()` 末尾**无条件**残影重绘，故 ghost 层应恒可见，
+    /// `alpha` 取 `csharp_ghost_alpha`（=0.4）。世界渲染不在 UI 节点里，本探针把它变成可断言状态。
     MountLayerProbe {
         reply: Sender<String>,
     },
@@ -1068,8 +1069,8 @@ struct ControlQueries<'w, 's> {
         ),
     >,
     /// `mount_layer_probe` 用：本地玩家的**子图层**（身体/坐骑/残影）。
-    /// 存在理由（#2961 项①）：坐骑遮挡半透明此前只有"截图目检"，没有可断言读数；
-    /// 世界渲染不进 UI 节点查询，所以必须直接读 sprite 实体的 alpha/可见性。
+    /// 存在理由（#2961 项①，2026-12-02 随无条件残影重绘更新）：残影此前只有"截图目检"，
+    /// 没有可断言读数；世界渲染不进 UI 节点查询，所以必须直接读 sprite 实体的 alpha/可见性。
     player_layers: Query<
         'w,
         's,
@@ -4163,7 +4164,7 @@ fn apply_control_commands(
             }
             ControlCommand::MountLayerProbe { reply } => {
                 // 只读：本地玩家的子图层读数（身体/坐骑/残影）。世界渲染不在 UI 节点里，
-                // 这条是 #2961 项①（坐骑遮挡半透明）唯一可自动断言的观测面。
+                // 这条是 #2961 项①（残影重绘）唯一可自动断言的观测面。
                 let payload = match q.local_player.single() {
                     Ok(local) => {
                         let mut rows: Vec<Value> = Vec::new();
@@ -4193,14 +4194,12 @@ fn apply_control_commands(
                             .iter()
                             .map(|s| serde_json::from_str::<Value>(s).unwrap_or(Value::Null))
                             .collect();
-                        let occluded = layers
-                            .iter()
-                            .any(|l| l["is_ghost"] == json!(true) && l["visible"] == json!(true));
                         json!({
                             "ok": true,
-                            "occluded": occluded,
-                            // 原版 `PlayerObject.cs:5006` 遮挡时整段绘制 SetOpacity(0.5F)
-                            "csharp_ghost_alpha": 0.5,
+                            // 原版 `GameScene.cs:10943-10976` 末尾无条件重绘本地玩家
+                            "ghost_unconditional": true,
+                            // 该重绘 `DXManager.SetOpacity(0.4F)`（不是 PlayerObject.Draw 的 0.5）
+                            "csharp_ghost_alpha": 0.4,
                             "layers": layers,
                         })
                     }

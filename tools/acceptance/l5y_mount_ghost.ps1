@@ -1,29 +1,27 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  `#2961` 项①「坐骑遮挡半透明」的**实机**判据：只读探针 `mount_layer_probe`。
+  `#2961` 项① 衍生的本地玩家残影重绘**实机**判据（2026-12-02 按原版语义校准）：
+  只读探针 `mount_layer_probe`（方法名为历史保留）。
 
 .DESCRIPTION
-  原版语义（`Client/MirObjects/PlayerObject.cs:5001-5050`）：`Draw()` 里
-  `if (Hidden && !DXManager.Blending) DXManager.SetOpacity(0.5F);` —— 该 opacity 覆盖
-  `DrawMount()` → `DrawWeapon()` → `DrawBody()` → `DrawHead()` → `DrawWings()` 整段，
-  即**被遮挡时坐骑与身体同一个 0.5**；`RidingMount` 时坐骑先画（`DrawMount()` 在 `DrawBody()` 之前）。
+  原版语义（`Client/MirScenes/GameScene.cs:10943-10976` `DrawObjects()` 末尾）：画完本帧所有物件后
+  `DXManager.SetOpacity(0.4F)`，**无条件** `DrawBody()` → `DrawHead()` → `DrawWings()` 再画一遍
+  本地玩家；`//MapObject.User.DrawMount();` 那一行原版已注释，武器也不重画。所以站在屋檐/树后
+  被挡住时仍能看见自己，且平时也一直有这层 0.4 的残影。
 
-  本端实现是"残影副本"（`update_local_ghost`：遮挡时把 `GhostLayer` 翻 Visible、镜像对应
-  `SpriteLayer` 的当前帧图、alpha 取 `GHOST_ALPHA`）。判据因此落在两条：
-    J1 遮挡态成立：`mount_layer_probe.occluded == true`（**同状态连读两次必须一致**＝仪器自检，
-       探针内部按字符串排序保证确定性）；
-    J2 半透明一致：**每个可见 ghost 层的 alpha 必须 == `csharp_ghost_alpha`(=0.5)**，
-       且**坐骑 ghost 与身体 ghost 同值**（骑乘时：`is_mount=true` 的 ghost 必须存在且 alpha 相同）。
+  本端实现是"残影副本"（`update_local_ghost`：每帧把 `GhostLayer` 置 Visible、镜像对应
+  `SpriteLayer` 的当前帧图、alpha 取 `GHOST_ALPHA=0.4`），覆盖层为护甲/发型/翅膀三层。
+  判据因此落在两条：
+    J1 无条件重绘：护甲/发型 ghost 必须存在且 `visible == true`（有翅膀时含 CHumEffect）；
+       **同状态连读两次必须一致**＝仪器自检（探针内部按字符串排序保证确定性）；
+    J2 半透明一致：**每个可见 ghost 层的 alpha 必须 == `csharp_ghost_alpha`(=0.4)**。
 
-  阳性对照（实做）：把 `GHOST_ALPHA` 写回 1.0 → 单测 `ghost_drive_local_only_including_mount` 立即红
-  （`实测 Some(1.0)`）；本夹具在实机上会表现为 J2 失败。
+  阳性对照（实做）：把 `GHOST_ALPHA` 写回 1.0 → 单测
+  `ghost_tests::ghost_redraw_is_unconditional_local_only` 立即红；本夹具在实机上表现为 J2 失败。
 
-  已知边界（如实记）：mock 进场点（本机实测 `map=n0 tile=(354,352)`）本身就在遮挡态，
-  所以 J1/J2 可稳定复验；但 mock 不骑乘，**"坐骑 ghost"这一支目前由单测覆盖**
-  （`ghost_tests::ghost_drive_local_only_including_mount` 用真图层断言坐骑 ghost 同 alpha 同图），
-  实机骑乘版证据是 `tools/acceptance/UI_VERIFICATION_REPORT.md` §10 的截图
-  （`@make LeatherBridle`+`Saddle` → `@ride` → 走过树冠：骑手与坐骑以半透明残影压在树叶之上）。
+  已知边界（如实记）：坐骑/武器**不参与**残影重绘（原版如此），因此不再断言坐骑 ghost；
+  mock 进场点是否被遮挡与本判据无关（无条件重绘）。
 
 .EXAMPLE
   pwsh tools/acceptance/l5y_mount_ghost.ps1
@@ -102,27 +100,24 @@ try {
             $fail += 'mount_layer_probe 不可用（未编译进二进制？）'
         } else {
             $expect = [double]$p1.csharp_ghost_alpha
-            if (-not $p1.occluded) {
-                $fail += 'J1: 本轮进场点不在遮挡态（换一个遮挡位再跑；mock 进场点本机实测是遮挡态）'
+            $ghosts = @($p1.layers | Where-Object { $_.is_ghost })
+            $visibleGhosts = @($ghosts | Where-Object { $_.visible })
+            if ($visibleGhosts.Count -eq 0) { $fail += 'J1: 没有任何可见 ghost 层（无条件重绘应始终可见）' }
+            foreach ($need in @('CArmours', 'CHair')) {
+                if (-not ($visibleGhosts | Where-Object { $_.lib -eq $need })) {
+                    $fail += ("J1: 缺少可见的 {0} ghost 层" -f $need)
+                }
             }
-            $ghosts = @($p1.layers | Where-Object { $_.is_ghost -and $_.visible })
-            if ($ghosts.Count -eq 0) { $fail += 'J2: 遮挡态下没有任何可见 ghost 层' }
-            foreach ($g in $ghosts) {
+            foreach ($g in $visibleGhosts) {
                 if ([math]::Abs([double]$g.alpha - $expect) -gt 0.001) {
                     $fail += ("J2: ghost({0}) alpha={1} ≠ 原版 {2}" -f $g.lib, $g.alpha, $expect)
                 }
             }
             $mountGhosts = @($ghosts | Where-Object { $_.is_mount })
             if ($mountGhosts.Count -gt 0) {
-                foreach ($mg in $mountGhosts) {
-                    if ([math]::Abs([double]$mg.alpha - $expect) -gt 0.001) {
-                        $fail += ("J2: 坐骑 ghost alpha={0} ≠ 身体同值 {1}" -f $mg.alpha, $expect)
-                    }
-                }
-                Write-Host ("坐骑 ghost 层：{0}" -f (($mountGhosts | ForEach-Object { "$($_.lib) alpha=$($_.alpha)" }) -join '; '))
-            } else {
-                Write-Host '（本轮未骑乘：坐骑 ghost 支由单测 ghost_drive_local_only_including_mount 覆盖）'
+                $fail += ("J1: 坐骑不应有 ghost 残影层（原版重绘不含坐骑），实际 {0} 层" -f $mountGhosts.Count)
             }
+            Write-Host ("可见 ghost 层：{0}" -f (($visibleGhosts | ForEach-Object { "$($_.lib) alpha=$($_.alpha)" }) -join '; '))
         }
     }
 } finally {

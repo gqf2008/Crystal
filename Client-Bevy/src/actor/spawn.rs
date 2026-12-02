@@ -29,8 +29,6 @@ pub(crate) fn spawn_net_objects_when_ready(
     mut actors: Query<(Entity, &NetObjectId, Option<&MountState>)>,
     children: Query<&Children>,
     mut layers: Query<&mut SpriteLayer>,
-    // 下马时连坐骑 ghost 残影层一起移除（ghost 无 SpriteLayer，单独查询）
-    ghost_layers: Query<&GhostLayer>,
 ) {
     if data.map.is_none() {
         return;
@@ -117,20 +115,13 @@ pub(crate) fn spawn_net_objects_when_ready(
                         commands.entity(ent).insert(MountState {
                             mount_type: *mount_type,
                         });
-                        // 与初始生成同源：attach_mount_layer 含坐骑 ghost 残影层
-                        // （骑乘穿过遮挡物时残影不再只剩身体）
+                        // 与初始生成同源（原版残影重绘不含坐骑，故只生成坐骑层）
                         crate::actor::attach_mount_layer(&mut commands, ent, *mount_type);
                         tracing::info!("🐴 玩家 {} 骑乘坐骑 type={}", object_id, mount_type);
                     } else if !*is_mounted && has_mount {
                         commands.entity(ent).remove::<MountState>();
-                        // 坐骑层 + 坐骑 ghost 残影层一并移除（helper 与生成同源）
-                        crate::actor::detach_mount_layers(
-                            &mut commands,
-                            &children,
-                            &layers,
-                            &ghost_layers,
-                            ent,
-                        );
+                        // 移除坐骑层（helper 与生成同源）
+                        crate::actor::detach_mount_layers(&mut commands, &children, &layers, ent);
                         tracing::info!("🐴 玩家 {} 下马", object_id);
                     }
                     // #1402：重发 ObjectPlayer 时同步行会名标签
