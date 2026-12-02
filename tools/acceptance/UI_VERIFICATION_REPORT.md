@@ -278,6 +278,12 @@ control RPC（127.0.0.1:9000）：`dialog {kind,action}` / `dialogs`（列 Dialo
 **项1 坐骑遮挡半透明** — 根因：`attach_mount_layer` 只挂 `SpriteLayer`，未像 `attach_player_layers` 那样同挂 `GhostLayer`，遮挡系统查询不到残影层 → 走到建筑/树后被整个剔除。修 #2965（审查又抓出 `MountUpdated` 下马主路径 ghost 泄漏，一并修）。
 实机复验（本轮补齐）：`@make LeatherBridle 1` + `@make Saddle 1` → `@ride`（**客户端**日志 `client_bevy::actor::spawn`：`🐴 玩家 24495 骑乘坐骑 type=0`）→ 骑乘走过树冠 → **骑手与虎体以半透明残影压在树叶之上**，不再消失。
 
+> **2026-12-02 owner 校准（后续变更）**：以上是 #2961 当时的实现。原版真正做法是
+> `GameScene.DrawObjects()` 末尾**无条件**重绘本地玩家 `DrawBody/DrawHead/DrawWings`
+> （`SetOpacity(0.4F)`；`//MapObject.User.DrawMount();` 那行被注释，武器也不重画）。
+> 本端已按此改为无条件残影重绘（护甲/发型/翅膀，alpha 0.4），坐骑与武器不再有 ghost 层；
+> 本节保留为历史验收记录。
+
 **项2 聊天窗可拖** — 根因：曾把 C# `MainDialogs.cs:697` 的 `Movable = true` 误读成整窗可拖，实际那是滚动滑块 `PositionBar`。修 #2966（移除整窗拖动 + 补 `WindowDragState::unregister` 契约）。
 实机复验：面板内拖动玩家不移动；面板左边框锚定区像素原位；正控制（面板外世界点）仍可走。
 

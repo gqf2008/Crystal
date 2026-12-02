@@ -101,13 +101,12 @@ impl Plugin for ObjectStatePlugin {
     }
 }
 
-/// `apply_object_state_events` 图层三件套打包（Bevy 系统 16 参数上限，
+/// `apply_object_state_events` 图层两件套打包（Bevy 系统 16 参数上限，
 /// LESSON_Bevy系统参数上限16 已沉淀的同族处理）
 #[derive(SystemParam)]
 struct ActorLayerQueries<'w, 's> {
     pub children: Query<'w, 's, &'static Children>,
     pub layers: Query<'w, 's, &'static mut SpriteLayer>,
-    pub ghost_layers: Query<'w, 's, &'static GhostLayer>,
 }
 
 /// 消费对象状态事件：隐藏/显形/坐下/击退/传送进出/坐骑上马下马
@@ -369,14 +368,11 @@ fn apply_object_state_events(
                         .map(|(e, _, _)| e);
                     if let Some(ent) = target {
                         crate::game::movement::safe_remove::<MountState>(&mut commands, ent);
-                        // 与 spawn.rs 初始生成路径同源：坐骑层 + 坐骑 ghost 残影层
-                        // 一并移除（ghost 无 SpriteLayer，内联只 despawn is_mount
-                        // 图层时 ghost 必泄漏——上马一次叠一个，遮挡时叠画）
+                        // 与 spawn.rs 初始生成路径同源，只移除坐骑层
                         crate::actor::detach_mount_layers(
                             &mut commands,
                             &lq.children,
                             &lq.layers,
-                            &lq.ghost_layers,
                             ent,
                         );
                         tracing::info!("🐴 对象 {} 下马", object_id);
@@ -593,14 +589,11 @@ mod tests {
         app.world().entity(e).get::<SpriteLayer>().unwrap().alpha
     }
 
-    /// #2965 审查 P1：`MountUpdated{is_mounted:false}`（运行时下马主路径——
-    /// 装备/NPC 脚本广播 MountUpdate，SetMountState 不重发 ObjectPlayer）必须连
-    /// 坐骑 ghost 残影层一起移除；旧内联块只 despawn `is_mount` 的 SpriteLayer，
-    /// ghost 无 SpriteLayer 必泄漏（再上马叠一个，遮挡时双份 alpha 叠画）。
-    ///
-    /// 阳性对照：把下马分支退回内联 `layers.get(c)` 循环 → 本测试 ghost 断言 FAILED。
+    /// #2965 回归：`MountUpdated{is_mounted:false}`（运行时下马主路径——
+    /// 装备/NPC 脚本广播 MountUpdate，SetMountState 不重发 ObjectPlayer）必须移除坐骑层。
+    /// 2026-12-02 起坐骑不再有 ghost 残影层（原版残影重绘不含坐骑），ghost 泄漏分支随之消失。
     #[test]
-    fn dismount_via_mount_updated_removes_mount_layer_and_ghost() {
+    fn dismount_via_mount_updated_removes_mount_layer() {
         use bevy::ecs::message::Messages;
         use bevy::ecs::system::RunSystemOnce;
 
@@ -608,7 +601,7 @@ mod tests {
         world.init_resource::<Messages<ServerEvent>>();
         world.init_resource::<Messages<crate::game::effects::PendingEffect>>();
 
-        // 骑乘态角色：身体层 + 坐骑层 + 身体 ghost + 坐骑 ghost（同生产 spawn 结构）
+        // 骑乘态角色：身体层 + 坐骑层 + 身体 ghost（同生产 spawn 结构；坐骑无 ghost）
         let root = world
             .spawn((
                 NetObjectId(7),
@@ -616,10 +609,9 @@ mod tests {
                 Visibility::Visible,
             ))
             .id();
-        let (body_layer, mount_layer, body_ghost, mount_ghost) = {
+        let (body_layer, mount_layer, body_ghost) = {
             let mut e = world.entity_mut(root);
             let mut ids = (
-                Entity::PLACEHOLDER,
                 Entity::PLACEHOLDER,
                 Entity::PLACEHOLDER,
                 Entity::PLACEHOLDER,
@@ -648,11 +640,6 @@ mod tests {
                 ids.2 = p
                     .spawn(GhostLayer {
                         lib: ArrayLibType::CArmours,
-                    })
-                    .id();
-                ids.3 = p
-                    .spawn(GhostLayer {
-                        lib: ArrayLibType::Mounts,
                     })
                     .id();
             });
@@ -684,10 +671,6 @@ mod tests {
         assert!(
             world.get::<SpriteLayer>(mount_layer).is_none(),
             "坐骑层必须随下马移除"
-        );
-        assert!(
-            world.get::<GhostLayer>(mount_ghost).is_none(),
-            "坐骑 ghost 必须随下马移除（P1 泄漏点）"
         );
     }
 

@@ -215,7 +215,11 @@ pub(crate) fn dump_depth_debug(
     let _ = std::fs::write("E:/tmp/depth_debug.txt", lines);
 }
 
-/// Ghost 残影层标记：镜像本地玩家的对应图层（按库匹配）
+/// 本地玩家残影重绘：**每帧无条件**镜像本地玩家的身体/头/翅膀再画一遍。
+/// 对齐原版 C# `GameScene.DrawObjects()`（`Client/MirScenes/GameScene.cs:10943-10976`）：
+/// 画完本帧所有物件后 `DXManager.SetOpacity(0.4F)`，无条件 `DrawBody()` → `DrawHead()` →
+/// `DrawWings()` 重画本地玩家（`//MapObject.User.DrawMount();` 原版已注释，武器也不重画），
+/// 因此站在屋檐/树后被挡住时仍能看见自己。
 #[allow(clippy::type_complexity)]
 pub(crate) fn update_local_ghost(
     mut ghosts: Query<
@@ -228,30 +232,21 @@ pub(crate) fn update_local_ghost(
         ),
         (Without<SpriteLayer>, Without<LocalPlayer>),
     >,
-    local: Query<(Entity, &Transform, &Children), (With<LocalPlayer>, Without<GhostLayer>)>,
+    local: Query<(Entity, &Children), (With<LocalPlayer>, Without<GhostLayer>)>,
     layers: Query<(&Sprite, &Transform, &SpriteLayer), Without<GhostLayer>>,
-    front: Query<&crate::map_renderer::FrontTile>,
 ) {
-    let Ok((local_ent, root_tf, children)) = local.single() else {
+    let Ok((local_ent, children)) = local.single() else {
         return;
     };
-    let foot_x = root_tf.translation.x;
-    let foot_y = -root_tf.translation.y;
-    // 玩家身体包围盒（覆盖身体/武器/翅膀）
-    let (bl, bt, br, bb) = (foot_x - 22.0, foot_y - 92.0, foot_x + 22.0, foot_y + 2.0);
-    let occluded = front.iter().any(|ft| {
-        ft.bottom > foot_y && ft.left < br && ft.right > bl && ft.top < bb && ft.bottom > bt
-    });
-    /// 遮挡残影的不透明度。**对齐原版 C#**：`PlayerObject.Draw()`（`Client/MirObjects/PlayerObject.cs:5006`）
-    /// `if (Hidden && !DXManager.Blending) DXManager.SetOpacity(0.5F);` —— 该设置覆盖整段绘制
-    /// （`DrawMount()` → `DrawWeapon()` → `DrawBody()` → `DrawHead()` → `DrawWings()`），
-    /// 即**坐骑与身体同一个 0.5**。此前本端取 macroquad 的 0.55，属历史值、与原版不一致。
-    const GHOST_ALPHA: f32 = 0.5;
+    /// 残影重绘不透明度：原版 `GameScene.DrawObjects()` 末尾 `DXManager.SetOpacity(0.4F)`。
+    /// 注意不是 `PlayerObject.Draw()` 里 Hidden 分支的 0.5——那是对象自身被遮挡时的正常绘制，
+    /// 这里是无条件覆盖层。
+    const GHOST_ALPHA: f32 = 0.4;
     const GHOST_LOCAL_Z: f32 = 0.5; // 本地 z 偏移：保证世界 z 高于所有 front 瓦片
 
     for (mut gs, mut gt, mut gv, gl, parent) in &mut ghosts {
-        // 只驱动本地玩家自己的 ghost——远端玩家的 ghost 实体若被本地遮挡状态驱动，
-        // 会把本地玩家的精灵镜像到远端玩家身上（潜伏 bug，坐骑 ghost 引入后必须拦住）
+        // 只驱动本地玩家自己的 ghost——远端玩家的 ghost 实体若被本地状态驱动，
+        // 会把本地玩家的精灵镜像到远端玩家身上
         if parent.parent() != local_ent {
             continue;
         }
@@ -265,13 +260,14 @@ pub(crate) fn update_local_ghost(
             }
         }
         match matched {
-            Some((ls, lt)) if occluded => {
+            Some((ls, lt)) => {
                 gs.image = ls.image.clone();
                 gs.color = Color::srgba(1.0, 1.0, 1.0, GHOST_ALPHA);
                 gt.translation = Vec3::new(lt.translation.x, lt.translation.y, GHOST_LOCAL_Z);
                 *gv = Visibility::Visible;
             }
-            _ => {
+            // 对应图层不存在（如未装备翅膀）：不画，避免残留上一帧图像
+            None => {
                 *gv = Visibility::Hidden;
             }
         }
@@ -724,11 +720,11 @@ fn dir_vec(d: u8) -> (f32, f32) {
 #[cfg(test)]
 mod ghost_tests {
     use super::*;
-    use crate::actor::components::{ActorAnim, GhostLayer, LocalPlayer, SpriteLayer};
+    use crate::actor::components::{GhostLayer, LocalPlayer, SpriteLayer};
     use crate::resources::libraries::ArrayLibType;
     use bevy::ecs::system::RunSystemOnce;
 
-    fn layer(lib: ArrayLibType, is_mount: bool) -> (Sprite, Transform, SpriteLayer) {
+    fn layer(lib: ArrayLibType) -> (Sprite, Transform, SpriteLayer) {
         (
             Sprite::default(),
             Transform::default(),
@@ -737,7 +733,7 @@ mod ghost_tests {
                 slot: 0,
                 frame: 0,
                 is_effect: false,
-                is_mount,
+                is_mount: false,
                 alpha: 1.0,
             },
         )
@@ -752,102 +748,107 @@ mod ghost_tests {
         )
     }
 
-    /// 遮挡时：本地玩家的身体 ghost 与坐骑 ghost 都翻 Visible；
-    /// 远端玩家的 ghost 必须保持 Hidden（父级护栏——不得把本地精灵镜像到远端身上）
+    /// 原版 `GameScene.DrawObjects()` 末尾是**无条件**重绘本地玩家（不检查遮挡），
+    /// 所以没有遮挡物时 ghost 也必须 Visible、alpha=0.4，且镜像身体/头/翅膀三层的当前图。
+    /// 远端玩家的 ghost 仍必须保持 Hidden（父级护栏）。
     #[test]
-    fn ghost_drive_local_only_including_mount() {
+    fn ghost_redraw_is_unconditional_local_only() {
         let mut world = World::new();
         let local = world
             .spawn((
                 LocalPlayer,
-                ActorAnim::default(),
                 Transform::from_xyz(0.0, 0.0, 0.0),
                 Visibility::default(),
             ))
             .id();
-        let local_armour_ghost;
-        let local_mount_ghost;
+        let body_pair;
+        let head_pair;
+        let wing_pair;
         {
-            let mut e = world.entity_mut(local);
-            let mut ag = None;
-            let mut mg = None;
-            e.with_children(|p| {
-                p.spawn(layer(ArrayLibType::CArmours, false));
-                p.spawn(layer(ArrayLibType::Mounts, true));
-                ag = Some(p.spawn(ghost(ArrayLibType::CArmours)).id());
-                mg = Some(p.spawn(ghost(ArrayLibType::Mounts)).id());
+            let mut b = None;
+            let mut h = None;
+            let mut w = None;
+            world.entity_mut(local).with_children(|p| {
+                let l = p.spawn(layer(ArrayLibType::CArmours)).id();
+                b = Some((l, p.spawn(ghost(ArrayLibType::CArmours)).id()));
+                let l = p.spawn(layer(ArrayLibType::CHair)).id();
+                h = Some((l, p.spawn(ghost(ArrayLibType::CHair)).id()));
+                let l = p.spawn(layer(ArrayLibType::CHumEffect)).id();
+                w = Some((l, p.spawn(ghost(ArrayLibType::CHumEffect)).id()));
             });
-            local_armour_ghost = ag.unwrap();
-            local_mount_ghost = mg.unwrap();
+            body_pair = b.unwrap();
+            head_pair = h.unwrap();
+            wing_pair = w.unwrap();
         }
         let remote = world
             .spawn((Transform::from_xyz(200.0, 0.0, 0.0), Visibility::default()))
             .id();
         let remote_ghost;
         {
-            let mut e = world.entity_mut(remote);
             let mut g = None;
-            e.with_children(|p| {
-                p.spawn(layer(ArrayLibType::CArmours, false));
+            world.entity_mut(remote).with_children(|p| {
+                p.spawn(layer(ArrayLibType::CArmours));
                 g = Some(p.spawn(ghost(ArrayLibType::CArmours)).id());
             });
             remote_ghost = g.unwrap();
         }
-        // 遮挡瓦片盖住本地玩家身体包围盒（bl=-22,bt=-92,br=22,bb=2）
-        world.spawn(crate::map_renderer::FrontTile {
-            base_y: 0.0,
-            left: -50.0,
-            top: -100.0,
-            right: 50.0,
-            bottom: 10.0,
-        });
+        // 场景里刻意没有任何 FrontTile：原版无条件重绘，不依赖遮挡判定
+        world
+            .run_system_once(update_local_ghost)
+            .expect("update_local_ghost 应运行");
+        for (name, (layer_ent, ghost_ent)) in
+            [("身体", body_pair), ("头", head_pair), ("翅膀", wing_pair)]
+        {
+            assert_eq!(
+                world.get::<Visibility>(ghost_ent),
+                Some(&Visibility::Visible),
+                "{name} ghost 应无条件 Visible"
+            );
+            let gs = world.get::<Sprite>(ghost_ent).expect("ghost 应有 Sprite");
+            assert_eq!(gs.color.alpha(), 0.4, "{name} ghost alpha 应为原版 0.4");
+            let ls = world.get::<Sprite>(layer_ent).expect("layer 应有 Sprite");
+            assert_eq!(gs.image, ls.image, "{name} ghost 应镜像对应层当前帧图");
+        }
+        assert_eq!(
+            world.get::<Visibility>(remote_ghost),
+            Some(&Visibility::Hidden),
+            "远端玩家 ghost 不得被本地状态驱动"
+        );
+    }
+
+    /// 对应图层缺失（如未装备翅膀）时 ghost 保持 Hidden，避免残留上一帧图像。
+    #[test]
+    fn ghost_without_matching_layer_stays_hidden() {
+        let mut world = World::new();
+        let local = world
+            .spawn((LocalPlayer, Transform::default(), Visibility::default()))
+            .id();
+        let ghost_ent;
+        {
+            let mut g = None;
+            world.entity_mut(local).with_children(|p| {
+                p.spawn(layer(ArrayLibType::CArmours));
+                g = Some(
+                    p.spawn((
+                        Sprite::default(),
+                        Transform::default(),
+                        Visibility::Hidden,
+                        GhostLayer {
+                            lib: ArrayLibType::CHumEffect,
+                        },
+                    ))
+                    .id(),
+                );
+            });
+            ghost_ent = g.unwrap();
+        }
         world
             .run_system_once(update_local_ghost)
             .expect("update_local_ghost 应运行");
         assert_eq!(
-            world.get::<Visibility>(local_armour_ghost),
-            Some(&Visibility::Visible),
-            "本地身体 ghost 遮挡时应 Visible"
-        );
-        assert_eq!(
-            world.get::<Visibility>(local_mount_ghost),
-            Some(&Visibility::Visible),
-            "本地坐骑 ghost 遮挡时应 Visible（bug 修复点）"
-        );
-        assert_eq!(
-            world.get::<Visibility>(remote_ghost),
+            world.get::<Visibility>(ghost_ent),
             Some(&Visibility::Hidden),
-            "远端玩家 ghost 不得被本地遮挡状态驱动"
-        );
-        // 判据（任务书 §#2961 项①）：**坐骑层与身体层必须同为半透明，且值等于原版 0.5**
-        // （C# `PlayerObject.cs:5006` `DXManager.SetOpacity(0.5F)` 覆盖 `DrawMount()`/`DrawBody()`）。
-        // 只断言"可见"是不够的：把 GHOST_ALPHA 写回 1.0（= 不半透明）或让坐骑单独走别的值都应当红。
-        let body_alpha = world
-            .get::<Sprite>(local_armour_ghost)
-            .map(|s| s.color.alpha());
-        let mount_alpha = world
-            .get::<Sprite>(local_mount_ghost)
-            .map(|s| s.color.alpha());
-        assert_eq!(
-            mount_alpha,
-            Some(0.5),
-            "坐骑残影必须与身体同值（原版 SetOpacity(0.5F)），实测 {mount_alpha:?}"
-        );
-        assert_eq!(
-            body_alpha, mount_alpha,
-            "身体与坐骑必须同一个 alpha（原版是同一段 Draw 里的同一个 Opacity）"
-        );
-        // 坐骑残影用的必须是**坐骑层**的图（不是身体的图）——否则会出现"身体残影盖住坐骑"的错层
-        let mount_layer_image = {
-            let mut q = world.query::<(&SpriteLayer, &Sprite)>();
-            q.iter(&world)
-                .find(|(l, _)| l.is_mount)
-                .map(|(_, s)| s.image.id())
-        };
-        let mount_ghost_image = world.get::<Sprite>(local_mount_ghost).map(|s| s.image.id());
-        assert_eq!(
-            mount_ghost_image, mount_layer_image,
-            "坐骑残影应镜像坐骑层的当前帧图"
+            "无对应图层时 ghost 应保持 Hidden"
         );
     }
 }
