@@ -1,0 +1,413 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "Functions/",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "functions-rs",
+  "exports": [
+    {
+      "name": "CompareBytes",
+      "file": "Functions/Functions.cs",
+      "line": 7,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "int[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "byte[]"
+        },
+        {
+          "name": "b",
+          "ts_type": "int[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "byte[]"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Functions.CompareBytes(byte[] a, byte[] b)"
+    },
+    {
+      "name": "ConvertByteSize",
+      "file": "Functions/Functions.cs",
+      "line": 18,
+      "params": [
+        {
+          "name": "byteCount",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Functions.ConvertByteSize(double byteCount)"
+    },
+    {
+      "name": "PrintTimeSpanFromSeconds",
+      "file": "Functions/Functions.cs",
+      "line": 86,
+      "params": [
+        {
+          "name": "secs",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        },
+        {
+          "name": "accurate",
+          "ts_type": "boolean",
+          "optional": true,
+          "rest": false,
+          "default": "true",
+          "native_type": "bool"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Functions.PrintTimeSpanFromSeconds(double secs, bool accurate)"
+    },
+    {
+      "name": "PrintTimeSpanFromMilliSeconds",
+      "file": "Functions/Functions.cs",
+      "line": 110,
+      "params": [
+        {
+          "name": "milliSeconds",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "double"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Functions.PrintTimeSpanFromMilliSeconds(double milliSeconds)"
+    },
+    {
+      "name": "StringOverLines",
+      "file": "Functions/Functions.cs",
+      "line": 390,
+      "params": [
+        {
+          "name": "line",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "maxWordsPerLine",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "maxLettersPerLine",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Functions.StringOverLines(string line, int maxWordsPerLine, int maxLettersPerLine)"
+    },
+    {
+      "name": "SplitArray",
+      "file": "Functions/Functions.cs",
+      "line": 413,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "int[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "byte[]"
+        },
+        {
+          "name": "bufferLength",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "int[][]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "IEnumerable<byte[]>",
+      "prototype": "Functions.SplitArray(byte[] value, int bufferLength)"
+    },
+    {
+      "name": "CombineArray",
+      "file": "Functions/Functions.cs",
+      "line": 424,
+      "params": [
+        {
+          "name": "arrays",
+          "ts_type": "int[][]",
+          "optional": false,
+          "rest": false,
+          "native_type": "List<byte[]>"
+        }
+      ],
+      "returns": "int[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "byte[]",
+      "prototype": "Functions.CombineArray(List<byte[]> arrays)"
+    },
+    {
+      "name": "CompressBytes",
+      "file": "Functions/Functions.cs",
+      "line": 486,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "int[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "byte[]"
+        }
+      ],
+      "returns": "int[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "byte[]",
+      "prototype": "Functions.CompressBytes(byte[] raw)"
+    },
+    {
+      "name": "DecompressBytes",
+      "file": "Functions/Functions.cs",
+      "line": 498,
+      "params": [
+        {
+          "name": "gzip",
+          "ts_type": "int[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "byte[]"
+        }
+      ],
+      "returns": "int[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "byte[]",
+      "prototype": "Functions.DecompressBytes(byte[] gzip)"
+    },
+    {
+      "name": "SeperateCamelCase",
+      "file": "Functions/RegexFunctions.cs",
+      "line": 24,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "RegexFunctions.SeperateCamelCase(string value)"
+    },
+    {
+      "name": "CleanChatString",
+      "file": "Functions/RegexFunctions.cs",
+      "line": 40,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "RegexFunctions.CleanChatString(string text)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "TryParse",
+      "file": "Functions/Functions.cs",
+      "line": 33,
+      "reason": "takes a parameter by reference"
+    },
+    {
+      "name": "Subtract",
+      "file": "Functions/Functions.cs",
+      "line": 51,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "Add",
+      "file": "Functions/Functions.cs",
+      "line": 59,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "PointToString",
+      "file": "Functions/Functions.cs",
+      "line": 67,
+      "reason": "uses the type `Point`"
+    },
+    {
+      "name": "InRange",
+      "file": "Functions/Functions.cs",
+      "line": 71,
+      "reason": "uses the type `Point`"
+    },
+    {
+      "name": "FacingEachOther",
+      "file": "Functions/Functions.cs",
+      "line": 76,
+      "reason": "uses the type `MirDirection`"
+    },
+    {
+      "name": "PreviousDir",
+      "file": "Functions/Functions.cs",
+      "line": 134,
+      "reason": "uses the type `MirDirection`"
+    },
+    {
+      "name": "NextDir",
+      "file": "Functions/Functions.cs",
+      "line": 157,
+      "reason": "uses the type `MirDirection`"
+    },
+    {
+      "name": "DirectionFromPoint",
+      "file": "Functions/Functions.cs",
+      "line": 180,
+      "reason": "uses the type `Point`"
+    },
+    {
+      "name": "ShiftDirection",
+      "file": "Functions/Functions.cs",
+      "line": 203,
+      "reason": "uses the type `MirDirection`"
+    },
+    {
+      "name": "PointMove",
+      "file": "Functions/Functions.cs",
+      "line": 217,
+      "reason": "uses the type `Point`"
+    },
+    {
+      "name": "Left",
+      "file": "Functions/Functions.cs",
+      "line": 248,
+      "reason": "uses the type `Point`"
+    },
+    {
+      "name": "Right",
+      "file": "Functions/Functions.cs",
+      "line": 280,
+      "reason": "uses the type `Point`"
+    },
+    {
+      "name": "MaxDistance",
+      "file": "Functions/Functions.cs",
+      "line": 312,
+      "reason": "uses the type `Point`"
+    },
+    {
+      "name": "ReverseDirection",
+      "file": "Functions/Functions.cs",
+      "line": 318,
+      "reason": "uses the type `MirDirection`"
+    },
+    {
+      "name": "GetRealItem",
+      "file": "Functions/Functions.cs",
+      "line": 342,
+      "reason": "uses the type `ItemInfo`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "GetLevelBasedItem",
+      "file": "Functions/Functions.cs",
+      "line": 352,
+      "reason": "uses the type `ItemInfo`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "GetClassBasedItem",
+      "file": "Functions/Functions.cs",
+      "line": 364,
+      "reason": "uses the type `ItemInfo`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "GetClassAndLevelBasedItem",
+      "file": "Functions/Functions.cs",
+      "line": 376,
+      "reason": "uses the type `ItemInfo`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "SerializeToBytes",
+      "file": "Functions/Functions.cs",
+      "line": 435,
+      "reason": "generic"
+    },
+    {
+      "name": "DeserializeFromBytes",
+      "file": "Functions/Functions.cs",
+      "line": 447,
+      "reason": "takes or returns `object`: values of any type"
+    },
+    {
+      "name": "SplitList",
+      "file": "Functions/Functions.cs",
+      "line": 465,
+      "reason": "generic"
+    }
+  ],
+  "end_state": "scaffold"
+}
