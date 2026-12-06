@@ -170,6 +170,7 @@ pub(crate) fn handle_world(
                         name: p.name,
                         guild_name: p.guild_name,
                         guild_rank_name: p.guild_rank_name,
+                        name_colour: p.name_colour,
                         class: p.class,
                         gender: p.gender,
                         location_x: p.location_x,

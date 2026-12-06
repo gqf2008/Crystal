@@ -65,8 +65,8 @@ use crossbeam_channel::{bounded, Receiver, Sender};
 use serde_json::{json, Value};
 
 use crate::actor::{
-    ActorAnim, GroundItem, LocalPlayer, Monster, MonsterName, NetObjectId, Npc, NpcName, Player,
-    PlayerName,
+    ActorAnim, ActorNameColour, GroundItem, LocalPlayer, Monster, MonsterName, NetObjectId, Npc,
+    NpcName, Player, PlayerName,
 };
 use crate::game::dialogs::{DialogKind, DialogManager, DialogRoot};
 use crate::game::movement::{world_to_tile, LocalMove};
@@ -100,6 +100,15 @@ pub fn parse_nearby_radius(raw: Option<f64>) -> f32 {
     match raw {
         Some(v) if v.is_finite() && v > 0.0 => v as f32,
         _ => 600.0,
+    }
+}
+
+/// `nearby` 的名字颜色字段：缺组件 = `null`（还没收到过颜色），
+/// `0` = **服务端明确下发白色**——两者必须可区分，自动化不能把「没数据」当「白名」。
+fn name_colour_value(colour: Option<&ActorNameColour>) -> Value {
+    match colour {
+        Some(c) => json!(c.argb),
+        None => Value::Null,
     }
 }
 
@@ -965,6 +974,7 @@ struct ControlQueries<'w, 's> {
             &'static Transform,
             &'static PlayerName,
             &'static NetObjectId,
+            Option<&'static ActorNameColour>,
         ),
         (With<Player>, Without<LocalPlayer>),
     >,
@@ -3410,12 +3420,12 @@ fn apply_control_commands(
                         arr.push(json!({"kind": "npc", "name": name.0, "object_id": oid.0, "x": tf.translation.x, "y": tf.translation.y, "dist": (d as i32), "vp": vp.map(|(x, y)| json!({"x": x, "y": y}))}));
                     }
                 }
-                for (tf, name, oid) in q.others.iter() {
+                for (tf, name, oid, colour) in q.others.iter() {
                     let d =
                         ((tf.translation.x - px).powi(2) + (tf.translation.y - py).powi(2)).sqrt();
                     if d < radius {
                         let vp = viewport(tf);
-                        arr.push(json!({"kind": "player", "name": name.0, "object_id": oid.0, "x": tf.translation.x, "y": tf.translation.y, "dist": (d as i32), "vp": vp.map(|(x, y)| json!({"x": x, "y": y}))}));
+                        arr.push(json!({"kind": "player", "name": name.0, "object_id": oid.0, "x": tf.translation.x, "y": tf.translation.y, "dist": (d as i32), "name_colour": name_colour_value(colour), "vp": vp.map(|(x, y)| json!({"x": x, "y": y}))}));
                     }
                 }
                 for (tf, item, oid) in q.items.iter() {
@@ -5782,5 +5792,16 @@ mod tests {
                 "未知模式 {bad:?} 必须被拒绝（不得静默回退成某个模式）"
             );
         }
+    }
+
+    /// `nearby` 证据面（2026-12-06，§4 名字颜色）：未收到 = null，白色 = 0，灰/红 = ARGB。
+    /// 阳性对照：把 `name_colour_value` 改成 `unwrap_or(0)` → 第一个断言红。
+    #[test]
+    fn nearby_name_colour_distinguishes_absent_from_white() {
+        assert_eq!(name_colour_value(None), Value::Null);
+        let white = ActorNameColour::from_argb(0);
+        assert_eq!(name_colour_value(Some(&white)), json!(0));
+        let brown = ActorNameColour::from_argb(0xFFA5_2A2Au32 as i32);
+        assert_eq!(name_colour_value(Some(&brown)), json!(0xFFA5_2A2Au32 as i32));
     }
 }

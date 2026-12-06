@@ -103,6 +103,7 @@ pub(crate) fn spawn_net_objects_when_ready(
                 armour,
                 wing_effect,
                 hidden,
+                name_colour,
                 ..
             } => {
                 // M60：已存在的玩家（骑乘/下马重发 ObjectPlayer）→ 只更新坐骑层，不重复生成
@@ -133,6 +134,11 @@ pub(crate) fn spawn_net_objects_when_ready(
                         );
                         tracing::info!("🐴 玩家 {} 下马", object_id);
                     }
+                    // C# `PlayerObject.cs:241`：重发 ObjectPlayer 也带当前名字颜色
+                    // （灰/红名随视野重发刷新；旧实现只消费 ObjectColourChanged，出生色丢失）
+                    commands
+                        .entity(ent)
+                        .insert(crate::actor::ActorNameColour::from_argb(*name_colour));
                     // #1402：重发 ObjectPlayer 时同步行会名标签
                     if guild_name.is_empty() {
                         commands.entity(ent).remove::<PlayerGuildName>();
@@ -223,6 +229,7 @@ fn spawn_net_object_entity(
             mount_type,
             is_mounted,
             hidden,
+            name_colour,
         } => {
             tracing::debug!(
                 "🧍 NetObject::Player id={} name={} loc=({},{}) local={}",
@@ -272,6 +279,11 @@ fn spawn_net_object_entity(
                 )
             };
             commands.entity(e).insert(PlayerName(name.clone()));
+            // C# `PlayerObject.cs:241`：出生包就带名字颜色（白=0 也落地，
+            // 让探针能区分「服务端说白」与「还没收到过颜色」）
+            commands
+                .entity(e)
+                .insert(crate::actor::ActorNameColour::from_argb(*name_colour));
             // #1374：行会名标签（非空才插）
             if !guild_name.is_empty() {
                 commands

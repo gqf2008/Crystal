@@ -26,7 +26,7 @@ mod spawn_helpers;
 mod systems;
 
 pub use components::*;
-pub(crate) use render::ActorNameLabel;
+pub(crate) use render::{ActorNameColour, ActorNameLabel};
 pub use spawn::depth_z;
 pub(crate) use spawn_helpers::{attach_mount_layer, detach_mount_layers};
 

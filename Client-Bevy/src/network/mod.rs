@@ -263,6 +263,8 @@ pub enum NetObject {
         guild_name: String,
         /// #1374：行会职位名（ObjectPlayer GuildRankName）
         guild_rank_name: String,
+        /// 服务端下发的名字颜色 ARGB（C# `ObjectPlayer.NameColour`；0 = 默认白）
+        name_colour: i32,
         class: mir2_shared::MirClass,
         gender: mir2_shared::MirGender,
         location_x: i32,
